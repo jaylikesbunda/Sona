@@ -1,0 +1,36 @@
+{
+  "name": "@sona/ssg",
+  "version": "0.1.0",
+  "description": "Static site generation for Sona apps",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "bin": {
+    "sona-ssg": "./dist/cli.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@sona/core": "workspace:*",
+    "@sona/dom": "workspace:*",
+    "@sona/compiler": "workspace:*",
+    "esbuild": "^0.21.0",
+    "globby": "^14.0.0",
+    "html-minifier-terser": "^7.2.0"
+  },
+  "devDependencies": {
+    "@types/html-minifier-terser": "^7.0.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0"
+  },
+  "license": "MIT"
+}

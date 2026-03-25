@@ -1,0 +1,27 @@
+{
+  "name": "create-sona",
+  "version": "0.1.0",
+  "description": "Create a new Sona app",
+  "type": "module",
+  "bin": {
+    "create-sona": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/cli.js",
+      "types": "./dist/cli.d.ts"
+    }
+  },
+  "files": ["dist", "templates"],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0",
+    "prompts": "^2.4.2",
+    "kolorist": "^1.8.0"
+  },
+  "license": "MIT"
+}

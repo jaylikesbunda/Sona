@@ -1,0 +1,26 @@
+{
+  "name": "sona",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Fine-grained reactive UI library",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "dev": "pnpm -r dev"
+  },
+  "keywords": [
+    "ui",
+    "reactive",
+    "signals",
+    "frontend"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18",
+    "pnpm": ">=8"
+  },
+  "devDependencies": {
+    "@types/babel__generator": "^7.27.0",
+    "@types/babel__traverse": "^7.28.0"
+  }
+}

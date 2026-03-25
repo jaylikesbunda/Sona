@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sona DevTools - Time Travel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    :root {
+      --bg: #000;
+      --surface: #0a0a0a;
+      --border: #1a1a1a;
+      --text: #fff;
+      --text-dim: #555;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+      --blue: #3b82f6;
+    }
+    
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', sans-serif;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    
+    /* Virtual Cursor */
+    .cursor {
+      position: fixed;
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+      z-index: 1000;
+      transform: translate(-2px, -2px);
+      transition: left 0.12s ease-out, top 0.12s ease-out;
+    }
+    
+    .cursor svg {
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 2px 8px rgba(0,0,0,0.6));
+    }
+    
+    .cursor.clicking {
+      transform: scale(0.85) translate(-2px, -2px);
+    }
+    
+    /* Layout */
+    .container {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      height: 100vh;
+    }
+    
+    /* App Side */
+    .app-side {
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    
+    .app-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-bottom: 20px;
+      width: fit-content;
+    }
+    
+    .app-badge-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--green);
+      border-radius: 50%;
+    }
+    
+    h1 {
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    
+    .subtitle {
+      font-size: 14px;
+      color: var(--text-dim);
+      margin-bottom: 32px;
+    }
+    
+    /* Kanban */
+    .kanban {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      flex: 1;
+    }
+    
+    .column {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .column-header {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .column-count {
+      background: rgba(255,255,255,0.08);
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 10px;
+    }
+    
+    .cards {
+      flex: 1;
+      min-height: 80px;
+    }
+    
+    .card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 10px;
+      transition: all 0.2s;
+    }
+    
+    .card.highlight {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.4), 0 0 30px rgba(59, 130, 246, 0.25);
+      transform: scale(1.02);
+    }
+    
+    .card.p-high { border-left: 3px solid var(--red); }
+    .card.p-medium { border-left: 3px solid var(--yellow); }
+    .card.p-low { border-left: 3px solid var(--green); }
+    
+    .card-title {
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 6px;
+    }
+    
+    .card-meta {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    
+    /* Annotations */
+    .annotation {
+      position: fixed;
+      background: #fff;
+      color: #000;
+      padding: 16px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      box-shadow: 0 25px 80px rgba(0,0,0,0.6);
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      width: 300px;
+      min-height: 60px;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      transform: translateY(10px);
+    }
+    
+    .annotation.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    
+    .annotation .title {
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    
+    .annotation .desc {
+      color: #666;
+      font-size: 13px;
+    }
+    
+    /* Vignette */
+    .vignette {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+    
+    .vignette.show {
+      opacity: 1;
+    }
+    
+    .vignette::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: radial-gradient(
+        ellipse 400px 300px at var(--fx, 50%) var(--fy, 50%), 
+        transparent 0%, 
+        rgba(0,0,0,0.75) 100%
+      );
+    }
+    
+    /* DevTools Side */
+    .devtools {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .devtools-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    
+    .devtools-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--green);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    
+    .branch-tab {
+      font-size: 10px;
+      padding: 4px 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 4px;
+      color: var(--text-dim);
+    }
+    
+    .branch-tab.active {
+      background: #fff;
+      color: #000;
+      border-color: #fff;
+    }
+    
+    .devtools-body {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    
+    .section-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      margin-bottom: 12px;
+    }
+    
+    .timeline {
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+      padding: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-bottom: 20px;
+    }
+    
+    .node {
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.15s;
+    }
+    
+    .node:hover {
+      background: rgba(255,255,255,0.05);
+    }
+    
+    .node.current {
+      background: rgba(255,255,255,0.08);
+    }
+    
+    .node.highlight {
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+    
+    .node-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--text-dim);
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    
+    .node.current .node-dot {
+      background: #fff;
+      box-shadow: 0 0 8px rgba(255,255,255,0.5);
+    }
+    
+    .node.highlight .node-dot {
+      background: var(--blue);
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.8);
+    }
+    
+    .node-info {
+      flex: 1;
+      min-width: 0;
+    }
+    
+    .node-label {
+      font-size: 11px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    
+    .node.current .node-label {
+      color: #fff;
+    }
+    
+    .node-count {
+      font-size: 10px;
+      color: #333;
+      font-family: monospace;
+    }
+    
+    .state-box {
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: 'SF Mono', SFMono-Regular, monospace;
+      font-size: 11px;
+    }
+    
+    .state-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      color: #555;
+    }
+    
+    .state-row span:last-child {
+      color: #888;
+    }
+    
+    .diff {
+      margin-top: 12px;
+    }
+    
+    .diff-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      font-size: 11px;
+      font-family: monospace;
+      margin-bottom: 4px;
+    }
+    
+    .diff-add { color: var(--green); }
+    .diff-remove { color: var(--red); }
+    
+    .controls {
+      display: flex;
+      gap: 6px;
+      margin-top: 16px;
+    }
+    
+    .controls button {
+      flex: 1;
+      padding: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    
+    .controls button:hover:not(:disabled) {
+      background: rgba(255,255,255,0.1);
+    }
+    
+    .controls button:disabled {
+      opacity: 0.3;
+    }
+  </style>
+</head>
+<body>
+  <!-- Virtual Cursor -->
+  <div class="cursor" id="cursor">
+    <svg viewBox="0 0 24 24" fill="white" stroke="white" stroke-width="1.5">
+      <path d="M5.5 3.5L18 12l-6.5 1.5-3.5 6z"/>
+    </svg>
+  </div>
+  
+  <div class="container">
+    <!-- App Side -->
+    <div class="app-side">
+      <div class="app-badge">
+        <span class="app-badge-dot"></span>
+        Live Demo
+      </div>
+      <h1>Project Tracker</h1>
+      <p class="subtitle">Time-travel debugging in action</p>
+      
+      <div class="kanban" id="kanban">
+        <div class="column" id="col-backlog">
+          <div class="column-header">
+            Backlog <span class="column-count" id="backlog-count">0</span>
+          </div>
+          <div class="cards" id="backlog-cards"></div>
+        </div>
+        
+        <div class="column" id="col-progress">
+          <div class="column-header">
+            In Progress <span class="column-count" id="progress-count">0</span>
+          </div>
+          <div class="cards" id="progress-cards"></div>
+        </div>
+        
+        <div class="column" id="col-done">
+          <div class="column-header">
+            Done <span class="column-count" id="done-count">0</span>
+          </div>
+          <div class="cards" id="done-cards"></div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- DevTools Side -->
+    <div class="devtools">
+      <div class="devtools-header">
+        <div class="devtools-title">
+          <span class="live-dot"></span>
+          History
+        </div>
+        <span class="branch-tab" id="branch-label">main</span>
+      </div>
+      
+      <div class="devtools-body">
+        <div class="section-label">Timeline</div>
+        <div class="timeline" id="timeline"></div>
+        
+        <div class="section-label">Snapshot</div>
+        <div class="state-box" id="state-box"></div>
+        <div class="diff" id="diff"></div>
+        
+        <div class="controls">
+          <button id="undo-btn">↩ Undo</button>
+          <button id="redo-btn">Redo</button>
+          <button id="branch-btn">Branch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Annotation (positioned fixed) -->
+  <div class="annotation" id="annotation"></div>
+  
+  <!-- Vignette -->
+  <div class="vignette" id="vignette"></div>
+
+  <script>
+    // ============ Cursor System ============
+    const cursor = document.getElementById('cursor');
+    const cursorSize = 24;
+    
+    function moveCursorTo(x, y) {
+      // Keep cursor within screen bounds
+      x = Math.max(cursorSize / 2, Math.min(x, window.innerWidth - cursorSize / 2));
+      y = Math.max(cursorSize / 2, Math.min(y, window.innerHeight - cursorSize / 2));
+      cursor.style.left = x + 'px';
+      cursor.style.top = y + 'px';
+    }
+    
+    function clickCursor() {
+      cursor.classList.add('clicking');
+      setTimeout(() => cursor.classList.remove('clicking'), 120);
+    }
+    
+    function delay(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+    
+    // ============ State ============
+    let board = { backlog: [], progress: [], done: [] };
+    let nextId = 1;
+    
+    // ============ DevTools Engine ============
+    const dt = {
+      nodes: [{ id: 0, board: JSON.parse(JSON.stringify(board)), label: 'init', parentId: null, branchId: 'main', t: Date.now() }],
+      branches: [{ id: 'main', headId: 0 }],
+      currentId: 0,
+      currentBranch: 'main',
+      redoStack: [],
+      idCounter: 1,
+      
+      snapshot(label) {
+        const node = {
+          id: this.idCounter++,
+          board: JSON.parse(JSON.stringify(board)),
+          label,
+          parentId: this.currentId,
+          branchId: this.currentBranch,
+          t: Date.now()
+        };
+        this.nodes.push(node);
+        this.currentId = node.id;
+        this.redoStack = [];
+        const b = this.branches.find(b => b.id === this.currentBranch);
+        if (b) b.headId = node.id;
+        render();
+      },
+      
+      undo() {
+        const path = this.getPath();
+        if (path.length <= 1) return;
+        const parent = path[path.length - 2];
+        this.redoStack.push(this.currentId);
+        this.currentId = parent.id;
+        board = JSON.parse(JSON.stringify(parent.board));
+        render();
+      },
+      
+      redo() {
+        if (this.redoStack.length === 0) return;
+        const id = this.redoStack.pop();
+        const node = this.nodes.find(n => n.id === id);
+        if (!node) return;
+        this.currentId = node.id;
+        board = JSON.parse(JSON.stringify(node.board));
+        render();
+      },
+      
+      goTo(id) {
+        const node = this.nodes.find(n => n.id === id);
+        if (!node) return;
+        if (id !== this.currentId) this.redoStack.push(this.currentId);
+        this.currentId = node.id;
+        board = JSON.parse(JSON.stringify(node.board));
+        render();
+      },
+      
+      branch() {
+        const name = 'exp-' + Date.now().toString().slice(-4);
+        this.branches.push({ id: name, headId: this.currentId });
+        this.currentBranch = name;
+        render();
+      },
+      
+      getPath() {
+        const path = [];
+        let id = this.currentId;
+        while (id !== null) {
+          const n = this.nodes.find(n => n.id === id);
+          if (!n) break;
+          path.unshift(n);
+          id = n.parentId;
+        }
+        return path;
+      }
+    };
+    
+    // ============ Render ============
+    function render() {
+      renderBoard();
+      renderTimeline();
+      renderState();
+      renderControls();
+    }
+    
+    function renderBoard() {
+      ['backlog', 'progress', 'done'].forEach(col => {
+        document.getElementById(col + '-count').textContent = board[col].length;
+        document.getElementById(col + '-cards').innerHTML = board[col].map(task => `
+          <div class="card p-${task.priority}" data-id="${task.id}">
+            <div class="card-title">${task.title}</div>
+            <div class="card-meta">${task.priority} · ${task.points}p</div>
+          </div>
+        `).join('');
+      });
+    }
+    
+    function renderTimeline() {
+      const path = dt.getPath();
+      document.getElementById('timeline').innerHTML = path.map(n => `
+        <div class="node ${n.id === dt.currentId ? 'current' : ''}" data-id="${n.id}">
+          <div class="node-dot"></div>
+          <div class="node-info">
+            <div class="node-label">${n.label}</div>
+          </div>
+          <div class="node-count">${n.board.backlog.length + n.board.progress.length + n.board.done.length}</div>
+        </div>
+      `).join('');
+      document.getElementById('timeline').scrollTop = document.getElementById('timeline').scrollHeight;
+    }
+    
+    function renderState() {
+      const path = dt.getPath();
+      const current = path[path.length - 1];
+      const prev = path.length > 1 ? path[path.length - 2] : null;
+      const box = document.getElementById('state-box');
+      
+      if (!current) return;
+      
+      box.innerHTML = `
+        <div class="state-row"><span>Backlog</span><span>${current.board.backlog.length}</span></div>
+        <div class="state-row"><span>Progress</span><span>${current.board.progress.length}</span></div>
+        <div class="state-row"><span>Done</span><span>${current.board.done.length}</span></div>
+      `;
+      
+      const diffEl = document.getElementById('diff');
+      if (!prev || JSON.stringify(current.board) === JSON.stringify(prev.board)) {
+        diffEl.innerHTML = '';
+        return;
+      }
+      
+      const prevAll = [...prev.board.backlog, ...prev.board.progress, ...prev.board.done];
+      const currAll = [...current.board.backlog, ...current.board.progress, ...current.board.done];
+      const added = currAll.filter(t => !prevAll.find(p => p.id === t.id));
+      const removed = prevAll.filter(t => !currAll.find(c => c.id === t.id));
+      
+      diffEl.innerHTML = [
+        ...removed.map(t => `<div class="diff-item diff-remove">− "${t.title.slice(0,15)}"</div>`),
+        ...added.map(t => `<div class="diff-item diff-add">+ "${t.title.slice(0,15)}"</div>`)
+      ].join('');
+    }
+    
+    function renderControls() {
+      document.getElementById('undo-btn').disabled = dt.getPath().length <= 1;
+      document.getElementById('redo-btn').disabled = dt.redoStack.length === 0;
+      document.getElementById('branch-label').textContent = dt.currentBranch;
+      document.getElementById('branch-label').classList.toggle('active', dt.currentBranch !== 'main');
+    }
+    
+    // ============ UI Helpers ============
+    function getElementCenter(el) {
+      const rect = el.getBoundingClientRect();
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2
+      };
+    }
+    
+    function getElementRect(el) {
+      return el.getBoundingClientRect();
+    }
+    
+    // ============ Annotation System ============
+    const annotation = document.getElementById('annotation');
+    const vignette = document.getElementById('vignette');
+    
+    function showAnnotation(text, subtext, targetEl) {
+      const margin = 20;
+      const annWidth = 300;
+      const annHeight = 90;
+      let focusX = window.innerWidth / 2;
+      let focusY = window.innerHeight / 2;
+      
+      if (targetEl) {
+        const rect = getElementRect(targetEl);
+        focusX = rect.left + rect.width / 2;
+        focusY = rect.top + rect.height / 2;
+        
+        // Position annotation: below and to the right of element
+        let annX = rect.left;
+        let annY = rect.bottom + 20;
+        
+        // If would go off right edge, position to the left of element
+        if (annX + annWidth > window.innerWidth - margin) {
+          annX = rect.left - annWidth - 20;
+        }
+        
+        // If would go off bottom, position above element
+        if (annY + annHeight > window.innerHeight - margin) {
+          annY = rect.top - annHeight - 20;
+        }
+        
+        // Clamp to screen bounds
+        annX = Math.max(margin, Math.min(annX, window.innerWidth - annWidth - margin));
+        annY = Math.max(margin, Math.min(annY, window.innerHeight - annHeight - margin));
+        
+        annotation.style.left = annX + 'px';
+        annotation.style.top = annY + 'px';
+        
+        // Update vignette focus
+        vignette.style.setProperty('--fx', focusX + 'px');
+        vignette.style.setProperty('--fy', focusY + 'px');
+      } else {
+        // Center on left side of screen if no target
+        annotation.style.left = margin + 'px';
+        annotation.style.top = (window.innerHeight / 2 - annHeight / 2) + 'px';
+        vignette.style.setProperty('--fx', '30%');
+        vignette.style.setProperty('--fy', '50%');
+      }
+      
+      annotation.innerHTML = `
+        <div class="title">${text}</div>
+        ${subtext ? `<div class="desc">${subtext}</div>` : ''}
+      `;
+      annotation.classList.add('show');
+    }
+    
+    function hideAnnotation() {
+      annotation.classList.remove('show');
+    }
+    
+    function showVignette() {
+      vignette.classList.add('show');
+    }
+    
+    function hideVignette() {
+      vignette.classList.remove('show');
+    }
+    
+    function highlightCard(id) {
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('highlight'));
+      const card = document.querySelector(`.card[data-id="${id}"]`);
+      if (card) card.classList.add('highlight');
+      return card;
+    }
+    
+    function highlightNode(index) {
+      document.querySelectorAll('.node').forEach(n => n.classList.remove('highlight'));
+      const nodes = document.querySelectorAll('.node');
+      if (nodes[index]) nodes[index].classList.add('highlight');
+      return nodes[index];
+    }
+    
+    function clearHighlights() {
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('highlight'));
+      document.querySelectorAll('.node').forEach(n => n.classList.remove('highlight'));
+    }
+    
+    // ============ Actions ============
+    function addTask(col) {
+      const titles = ['Fix auth bug', 'Add dashboard', 'Optimize DB', 'Cache layer', 'Write docs', 'Refactor auth', 'Dark mode', 'Mobile layout', 'Search feature', 'Export CSV'];
+      const priorities = ['high', 'medium', 'low'];
+      const task = {
+        id: nextId++,
+        title: titles[Math.floor(Math.random() * titles.length)],
+        priority: priorities[Math.floor(Math.random() * priorities.length)],
+        points: [1, 2, 3, 5, 8][Math.floor(Math.random() * 5)]
+      };
+      board[col].push(task);
+      dt.snapshot('add task');
+    }
+    
+    function moveTask(taskId, toCol) {
+      let task = null;
+      ['backlog', 'progress', 'done'].forEach(col => {
+        const idx = board[col].findIndex(t => t.id === taskId);
+        if (idx !== -1) task = board[col].splice(idx, 1)[0];
+      });
+      if (task) {
+        board[toCol].push(task);
+        dt.snapshot('move');
+      }
+    }
+    
+    // ============ Demo Script ============
+    async function runDemo() {
+      await delay(1000);
+      
+      // Phase 1: Build up
+      showVignette();
+      showAnnotation('Watch the timeline grow', 'Every action creates a history node', document.getElementById('timeline'));
+      await delay(2500);
+      
+      // Add tasks
+      const backlogCards = document.getElementById('backlog-cards');
+      moveCursorTo(window.innerWidth / 4, 300);
+      await delay(400);
+      
+      addTask('backlog');
+      render();
+      const card1 = highlightCard(board.backlog[0]?.id);
+      if (card1) moveCursorTo(getElementCenter(card1).x, getElementCenter(card1).y);
+      await delay(600);
+      
+      addTask('backlog');
+      render();
+      await delay(600);
+      
+      addTask('backlog');
+      render();
+      await delay(800);
+      
+      hideAnnotation();
+      
+      // Phase 2: Move tasks
+      await delay(800);
+      showAnnotation('Move tasks between columns', 'The history tracks every change', document.getElementById('col-progress'));
+      await delay(1500);
+      
+      if (board.backlog[0]) {
+        const card = highlightCard(board.backlog[0].id);
+        if (card) moveCursorTo(getElementCenter(card).x, getElementCenter(card).y);
+        await delay(500);
+        moveTask(board.backlog[0].id, 'progress');
+        render();
+        await delay(800);
+      }
+      
+      if (board.backlog[0]) {
+        moveTask(board.backlog[0].id, 'progress');
+        render();
+        await delay(800);
+      }
+      
+      hideAnnotation();
+      
+      // Phase 3: Time travel
+      await delay(800);
+      showAnnotation('Click any history node', 'Instantly restore that state', document.getElementById('timeline'));
+      showVignette();
+      await delay(2000);
+      
+      // Click on an earlier node
+      const nodes = document.querySelectorAll('.node');
+      if (nodes[2]) {
+        const nodeCenter = getElementCenter(nodes[2]);
+        moveCursorTo(nodeCenter.x, nodeCenter.y);
+        await delay(600);
+        highlightNode(2);
+        clickCursor();
+        dt.goTo(dt.nodes[2].id);
+        render();
+      }
+      
+      await delay(800);
+      showAnnotation("Gone back in time!", 'State restored to earlier point', document.querySelector('.kanban'));
+      await delay(2000);
+      
+      hideAnnotation();
+      
+      // Phase 4: Undo
+      await delay(600);
+      showAnnotation('Use Undo to step back', 'Or Redo to go forward', document.getElementById('undo-btn'));
+      await delay(1500);
+      
+      const undoBtn = document.getElementById('undo-btn');
+      moveCursorTo(getElementCenter(undoBtn).x, getElementCenter(undoBtn).y);
+      await delay(400);
+      clickCursor();
+      dt.undo();
+      render();
+      highlightNode(-1);
+      await delay(800);
+      
+      const redoBtn = document.getElementById('redo-btn');
+      moveCursorTo(getElementCenter(redoBtn).x, getElementCenter(redoBtn).y);
+      await delay(400);
+      clickCursor();
+      dt.redo();
+      render();
+      await delay(800);
+      
+      hideAnnotation();
+      
+      // Phase 5: Branching
+      await delay(600);
+      showAnnotation('Create experimental branches', 'Try risky changes safely', document.getElementById('branch-btn'));
+      showVignette();
+      await delay(1500);
+      
+      const branchBtn = document.getElementById('branch-btn');
+      moveCursorTo(getElementCenter(branchBtn).x, getElementCenter(branchBtn).y);
+      await delay(400);
+      clickCursor();
+      dt.branch();
+      render();
+      await delay(600);
+      
+      showAnnotation('Changes on the branch', 'Main timeline stays unchanged', document.querySelector('.kanban'));
+      await delay(1500);
+      
+      addTask('backlog');
+      render();
+      addTask('backlog');
+      render();
+      await delay(800);
+      
+      moveTask(board.backlog[0]?.id, 'done');
+      render();
+      await delay(1000);
+      
+      showAnnotation('Switch back to main', 'Your experiment is saved for later', document.getElementById('branch-label'));
+      await delay(1500);
+      
+      // Switch back to main
+      for (let i = dt.nodes.length - 1; i >= 0; i--) {
+        if (dt.nodes[i].branchId === 'main') {
+          board = JSON.parse(JSON.stringify(dt.nodes[i].board));
+          dt.currentId = dt.nodes[i].id;
+          dt.currentBranch = 'main';
+          break;
+        }
+      }
+      render();
+      
+      await delay(1000);
+      
+      showAnnotation('Back on main', 'Branch preserved for later', document.querySelector('.kanban'));
+      await delay(2500);
+      
+      hideAnnotation();
+      hideVignette();
+      clearHighlights();
+      
+      // Wrap up
+      await delay(1000);
+      
+      showVignette();
+      showAnnotation("That's time-travel debugging", 'Every state saved. Every change tracked.', document.getElementById('timeline'));
+      await delay(4000);
+      
+      hideAnnotation();
+      hideVignette();
+      clearHighlights();
+      
+      // End demo - don't loop
+    }
+    
+    // ============ Init ============
+    document.getElementById('undo-btn').onclick = () => dt.undo();
+    document.getElementById('redo-btn').onclick = () => dt.redo();
+    document.getElementById('branch-btn').onclick = () => dt.branch();
+    
+    render();
+    runDemo();
+  </script>
+</body>
+</html>

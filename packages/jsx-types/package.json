@@ -1,0 +1,15 @@
+{
+  "name": "@sona/jsx-types",
+  "version": "0.1.0",
+  "description": "TypeScript JSX type definitions for Sona",
+  "type": "module",
+  "main": "",
+  "types": "./jsx.d.ts",
+  "exports": {
+    ".": {
+      "types": "./jsx.d.ts"
+    }
+  },
+  "files": ["jsx.d.ts"],
+  "license": "MIT"
+}
